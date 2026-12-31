@@ -2,16 +2,19 @@
 
 A static, classic-looking directory listing for files hosted as GitHub Release assets in this `mirror` repository. Served by GitHub Pages at **https://mirror.omhackz.top/**.
 
-No server, database, framework, or paid services. One Node script (`build.js`) reads the GitHub Releases API and generates plain HTML pages into `site/` (ignored by Git).
+No server, database, framework, or paid services. One zero-dependency Node script (`build.js`) reads the GitHub Releases API and generates plain HTML pages into `site/` (ignored by Git). A test suite (`test.js`) covers the helpers, API pagination/retries, HTML escaping, and full CLI builds.
 
 ## How it works
 
-- **One release = one folder.** The release tag is the folder name, and each release asset is a file in that folder.
-- Draft releases are skipped; published releases (including prereleases) are listed.
-- File names link straight to `browser_download_url`; SHA-256 comes from each asset's `digest` field (first 12 characters shown, click to copy the full hash).
-- Release notes become the folder's description.
-- `CNAME`, `styles.css`, `mirror.js`, `search.js`, `index.html`, and `<tag>/index.html` are generated into `site/` and deployed as the Pages artifact root.
-- The listing works without JavaScript; search (across all folders), column sorting, and hash copying are progressive add-ons.
+- **One release = one folder.** The release tag is the folder name (sanitized to a safe flat folder name; collisions get `-2`, `-3`, ...), and each release asset is a file in that folder.
+- Draft releases are skipped; published releases (including prereleases) are listed. Deleted releases disappear on the next build.
+- File names link straight to the GitHub release asset URL with a `download` attribute and a `releases/download/<tag>/<file>` fallback, so files download directly instead of opening in the browser. GitHub serves asset URLs with `Content-Disposition: attachment`.
+- SHA-256 comes from each asset's `digest` field (first 12 characters shown, click to copy the full hash; `-` if GitHub has no digest yet).
+- Release notes become the folder's description; `mirror.json` can override descriptions, sources, and licenses per folder or file.
+- The builder retries transient GitHub API failures (network errors, 429, 5xx, 403 rate-limit responses with `Retry-After`), fails clearly on rate limits, follows `Link` pagination, and guards against pagination loops.
+- Generated output in `site/`: `index.html`, `<slug>/index.html`, `404.html`, `search.js`, `styles.css`, `mirror.js`, `favicon.svg`, `.nojekyll`, `CNAME`, `sitemap.xml`, and `robots.txt`.
+- All names, descriptions, URLs, and search-index entries are HTML/script-escaped. Invalid output directories (repo root, ancestors, `.git`, `.github`) are refused before anything is deleted.
+- The listing works without JavaScript; global search, column sorting (folders always first, sort preference kept per session), and click-to-copy hashes are progressive add-ons. Press `/` to focus search.
 
 ## Setup on GitHub
 
@@ -19,11 +22,12 @@ No server, database, framework, or paid services. One Node script (`build.js`) r
 
 1. Go to the repository **Settings → Pages**.
 2. Under **Build and deployment → Source**, choose **GitHub Actions**.
-3. The workflow in `.github/workflows/deploy.yml` runs automatically on:
-   - a release being **published** or **edited**,
+3. The workflow in `.github/workflows/deploy.yml` runs tests, rebuilds, and deploys automatically on:
+   - a release being **published**, **edited**, **deleted**, **prereleased**, or promoted to a full release,
+   - a push that changes `mirror.json`, the builder/client code, tests, or the workflow itself,
    - a daily schedule (03:00 UTC),
    - the **Run workflow** button under **Actions → Build and deploy mirror**.
-4. To trigger the first deploy manually, open **Actions → Build and deploy mirror → Run workflow**.
+4. To trigger the first deploy manually, open **Actions → Build and deploy mirror → Run workflow**. Each run must pass `node --test test.js` before building.
 
 The workflow uses the built-in `GITHUB_TOKEN` (read-only access to releases, plus Pages write permissions declared in the workflow).
 
@@ -59,7 +63,7 @@ In **Settings → Pages**, tick **Enforce HTTPS**. GitHub issues and renews a Le
 
 ### Edit `mirror.json`
 
-`mirror.json` holds the site name, location (`Karimpur, India`), main site link (`https://omhackz.top`), custom domain, and optional per-folder / per-file metadata:
+`mirror.json` holds the site name, custom domain, and optional per-folder / per-file metadata. The `location` and `mainSite` fields are still accepted for compatibility but are not displayed on the generated pages (no location/main-site line is rendered):
 
 ```json
 {
@@ -89,7 +93,8 @@ In **Settings → Pages**, tick **Enforce HTTPS**. GitHub issues and renews a Le
 
 - `source` and `license` inherit: file → folder → `defaultLicense` (for license). Source can be a URL (shown as a linked hostname) or plain text.
 - Missing source, license, or SHA-256 displays `-`.
-- Commit and push `mirror.json`; the daily schedule or the manual **Run workflow** button will redeploy (or trigger **Run workflow** right away).
+- Folder keys in `mirror.json` can match either the exact release tag or its sanitized folder slug. Entries that match no published release/asset produce a warning in the build log instead of failing the build.
+- Commit and push `mirror.json`; the push itself triggers a redeploy (the daily schedule and **Run workflow** button also rebuild).
 - All names, descriptions, and URLs are HTML-escaped when rendering.
 
 ### Split files over 2 GiB
@@ -121,10 +126,12 @@ Upload an accompanying `.sha256` file if you want people to verify the reassembl
 Requires Node 18+ (no `npm install` needed):
 
 ```sh
+node --test test.js                   # run the test suite
 node build.js                         # reads the repo's GitHub Releases API
 GITHUB_TOKEN=ghp_xxx node build.js    # higher API rate limit
 node build.js --repo OmHackz/mirror --out site
 node build.js --input releases.json   # offline test with a saved API response
+node build.js --help
 ```
 
-Open `site/index.html` directly in a browser. `--input` accepts either an array of release objects or `{ "releases": [...] }`.
+Open `site/index.html` directly in a browser. `--input` accepts either an array of release objects or `{ "releases": [...] }`. `--api` points the fetcher at a different GitHub API base URL (for example a local mock server).

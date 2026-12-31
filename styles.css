@@ -25,6 +25,15 @@ a:hover, a:focus {
   text-decoration: underline;
 }
 
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+th:focus-visible,
+.hash:focus-visible {
+  outline: 1px dashed #a4b0ff;
+  outline-offset: 2px;
+}
+
 .heading {
   font-size: 1.45em;
   font-weight: bold;
@@ -54,6 +63,32 @@ hr {
   white-space: normal;
 }
 
+.search-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.search-line label {
+  margin-right: 2px;
+}
+
+#mirror-clear {
+  background: none;
+  border: 0;
+  color: #a4b0ff;
+  font-family: inherit;
+  font-size: 1em;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+#mirror-status {
+  color: #d4d4d4;
+}
+
 .icon {
   vertical-align: -2px;
   margin-right: 4px;
@@ -78,10 +113,6 @@ table {
   margin-top: 6px;
 }
 
-.scroll-hint {
-  display: none;
-}
-
 th, td {
   text-align: left;
   padding: 2px 14px 2px 0;
@@ -93,22 +124,33 @@ th {
   font-weight: bold;
 }
 
+th[aria-sort="ascending"]::after {
+  content: " \25B2";
+  font-size: 0.7em;
+  color: #cfcfcf;
+}
+
+th[aria-sort="descending"]::after {
+  content: " \25BC";
+  font-size: 0.7em;
+  color: #cfcfcf;
+}
+
 .js th[data-sort] {
   cursor: pointer;
 }
 
-.js th[data-sort]:hover,
-.js th[data-sort]:focus {
+.js th[data-sort]:hover {
   text-decoration: underline;
+}
+
+.hash {
+  color: #a4b0ff;
 }
 
 .js .hash {
   cursor: pointer;
   text-decoration: underline dotted;
-}
-
-.hash {
-  color: #a4b0ff;
 }
 
 .js-only {
@@ -119,6 +161,10 @@ th {
   display: block;
 }
 
+.js .search-line.js-only {
+  display: flex;
+}
+
 input[type="search"] {
   background: #1e1e1e;
   color: #ffffff;
@@ -126,6 +172,42 @@ input[type="search"] {
   font-family: inherit;
   font-size: 0.95em;
   padding: 2px 6px;
+  min-width: 0;
+  width: 220px;
+  max-width: 100%;
+}
+
+input[type="search"]::placeholder {
+  color: #8a8a8a;
+}
+
+.scroll-hint {
+  display: none;
+}
+
+.skip {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  background: #121212;
+  padding: 4px 8px;
+}
+
+.skip:focus {
+  left: 8px;
+  z-index: 10;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 [hidden] {
@@ -143,5 +225,9 @@ input[type="search"] {
 
   .scroll-hint {
     display: block;
+  }
+
+  input[type="search"] {
+    width: 180px;
   }
 }
